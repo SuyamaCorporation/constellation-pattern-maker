@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星座パターンメーカー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #05050f; min-height: 100vh; }
+  #canvas-wrap { position: relative; cursor: crosshair; }
+  #star-canvas { display: block; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); }
+  .tool-btn { transition: all 0.15s; }
+  .tool-btn:hover { transform: scale(1.05); }
+  .tool-btn.active { outline: 2px solid #60a5fa; }
+  .color-swatch { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: all 0.15s; }
+  .color-swatch:hover, .color-swatch.active { border-color: white; transform: scale(1.2); }
+  .panel { background: rgba(10,10,30,0.9); border: 1px solid rgba(100,100,200,0.3); }
+  textarea { resize: none; background: rgba(5,5,20,0.8); border: 1px solid rgba(100,100,200,0.4); color: white; }
+  textarea:focus { outline: none; border-color: #60a5fa; }
+  select { background: rgba(5,5,20,0.8); border: 1px solid rgba(100,100,200,0.4); color: white; }
+  #selected-star-info { background: rgba(250,204,21,0.1); border: 1px solid rgba(250,204,21,0.3); }
+</style>
+</head>
+<body class="text-white font-sans">
+<div class="flex flex-col" style="min-height:100vh;">
+  <!-- Header -->
+  <div class="flex items-center justify-between px-4 py-2 border-b border-indigo-900">
+    <h1 class="text-xl font-black bg-gradient-to-r from-blue-300 to-purple-300 bg-clip-text text-transparent">
+      ✨ 星座パターンメーカー
+    </h1>
+    <div class="flex gap-2">
+      <button onclick="clearAll()" aria-label="全てクリアする"
+        class="tool-btn bg-red-900/60 hover:bg-red-800 border border-red-700 px-3 py-1 rounded-lg text-sm">
+        🗑️ クリア
+      </button>
+      <button onclick="saveAsPng()" aria-label="PNGとして保存する"
+        class="tool-btn bg-indigo-700 hover:bg-indigo-600 border border-indigo-500 px-3 py-1 rounded-lg text-sm">
+        💾 PNG保存
+      </button>
+    </div>
+  </div>
+
+  <div class="flex flex-1 gap-3 p-3" style="max-height:calc(100vh - 50px);overflow:hidden;">
+    <!-- Left Panel: Tools -->
+    <div class="panel rounded-xl p-3 flex flex-col gap-3" style="width:200px;flex-shrink:0;">
+      <!-- Mode -->
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-2">モード</div>
+        <div class="flex flex-col gap-1">
+          <button id="btn-add" onclick="setMode('add')" aria-label="星を追加するモード"
+            class="tool-btn active bg-indigo-700 border border-indigo-500 rounded-lg px-3 py-1.5 text-sm text-left">
+            ⭐ 星を追加
+          </button>
+          <button id="btn-move" onclick="setMode('move')" aria-label="星を移動するモード"
+            class="tool-btn bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-left">
+            ✋ 星を移動
+          </button>
+          <button id="btn-line" onclick="setMode('line')" aria-label="線を引くモード"
+            class="tool-btn bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-left">
+            ➖ 線を引く
+          </button>
+          <button id="btn-del" onclick="setMode('delete')" aria-label="星を削除するモード"
+            class="tool-btn bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-left">
+            ❌ 星を削除
+          </button>
+        </div>
+      </div>
+
+      <!-- Color -->
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-2">星の色温度</div>
+        <div class="flex gap-2 flex-wrap">
+          <div class="color-swatch active" id="swatch-blue" onclick="setColor('blue')" aria-label="青白の星を選択" style="background:radial-gradient(circle,#e0f0ff,#a0c8ff);" title="青白（高温）"></div>
+          <div class="color-swatch" id="swatch-white" onclick="setColor('white')" aria-label="白の星を選択" style="background:radial-gradient(circle,#ffffff,#fffde0);" title="黄白（中温）"></div>
+          <div class="color-swatch" id="swatch-orange" onclick="setColor('orange')" aria-label="オレンジの星を選択" style="background:radial-gradient(circle,#ffdc88,#ff8844);" title="オレンジ（低温）"></div>
+          <div class="color-swatch" id="swatch-red" onclick="setColor('red')" aria-label="赤の星を選択" style="background:radial-gradient(circle,#ff8888,#cc2222);" title="赤（超低温）"></div>
+        </div>
+      </div>
+
+      <!-- Size -->
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-1">明るさ</div>
+        <input type="range" id="star-size" min="2" max="10" value="4" aria-label="星の明るさ（大きさ）を調整"
+          class="w-full accent-indigo-400">
+        <div class="text-xs text-center text-indigo-300" id="size-label">4</div>
+      </div>
+
+      <!-- Selected Star Info -->
+      <div id="selected-star-info" class="rounded-lg p-2 hidden">
+        <div class="text-xs text-yellow-400 font-bold mb-1">選択中の星</div>
+        <div id="sel-info-text" class="text-xs text-yellow-200"></div>
+        <button onclick="deleteSelected()" aria-label="選択した星を削除する"
+          class="mt-1 bg-red-800 hover:bg-red-700 rounded px-2 py-0.5 text-xs w-full">削除</button>
+      </div>
+
+      <!-- Line mode hint -->
+      <div id="line-hint" class="hidden">
+        <div class="text-xs text-blue-300 bg-blue-900/30 rounded-lg p-2">
+          星を2つクリックして選択し、線を引きます。<br>
+          <span id="line-sel-count" class="font-bold text-white">0/2 選択中</span>
+        </div>
+        <button id="btn-draw-line" onclick="drawSelectedLine()" aria-label="選択した2星に線を引く"
+          class="mt-1 bg-blue-700 hover:bg-blue-600 rounded-lg px-3 py-1 text-sm w-full disabled:opacity-40" disabled>
+          線を引く
+        </button>
+        <button onclick="clearLineSelection()" aria-label="線の選択をキャンセルする"
+          class="mt-1 bg-slate-700 hover:bg-slate-600 rounded-lg px-3 py-1 text-sm w-full">
+          選択解除
+        </button>
+      </div>
+
+      <!-- Stats -->
+      <div class="text-xs text-indigo-500 mt-auto">
+        <div>星: <span id="star-count">0</span>個</div>
+        <div>線: <span id="line-count">0</span>本</div>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div class="flex-1 flex flex-col gap-2 min-w-0">
+      <div id="canvas-wrap" class="flex-1 flex items-center justify-center" style="position:relative;">
+        <canvas id="star-canvas" aria-label="星座を描く宇宙のキャンバス"></canvas>
+      </div>
+    </div>
+
+    <!-- Right Panel: Constellation Info -->
+    <div class="panel rounded-xl p-3 flex flex-col gap-3" style="width:200px;flex-shrink:0;">
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-1">星座名</div>
+        <input type="text" id="const-name" placeholder="例: 大熊座" maxlength="30"
+          aria-label="星座の名前を入力" class="w-full bg-black/40 border border-indigo-800 rounded-lg px-2 py-1.5 text-sm"
+          style="background:rgba(5,5,20,0.8);color:white;">
+      </div>
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-1">神話・説明</div>
+        <textarea id="const-myth" rows="6" placeholder="この星座にまつわる神話や物語を書いてください..."
+          aria-label="星座の神話テキストを入力"
+          class="w-full rounded-lg px-2 py-1.5 text-sm" style="background:rgba(5,5,20,0.8);border:1px solid rgba(100,100,200,0.4);color:white;resize:none;"></textarea>
+      </div>
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-1">線の色</div>
+        <select id="line-color" aria-label="線の色を選択" class="w-full rounded-lg px-2 py-1 text-sm"
+          onchange="render()">
+          <option value="rgba(150,200,255,0.7)">青（デフォルト）</option>
+          <option value="rgba(250,200,100,0.7)">黄金</option>
+          <option value="rgba(200,150,255,0.7)">紫</option>
+          <option value="rgba(150,255,200,0.7)">エメラルド</option>
+          <option value="rgba(255,150,150,0.7)">ローズ</option>
+        </select>
+      </div>
+      <div>
+        <div class="text-xs text-indigo-400 font-bold mb-1">背景の星数</div>
+        <input type="range" id="bg-stars" min="50" max="500" value="200" aria-label="背景の星の数を調整"
+          class="w-full accent-indigo-400" onchange="regenerateBg()">
+      </div>
+      <div class="mt-auto">
+        <div class="text-xs text-indigo-500 mb-1">操作ガイド</div>
+        <div class="text-xs text-indigo-600 leading-relaxed">
+          • 追加モード: キャンバスクリックで星を配置<br>
+          • 移動モード: 星をドラッグ<br>
+          • 線モード: 星を2つ選択→線を引くボタン<br>
+          • 削除モード: 星をクリックで削除
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('star-canvas');
+const ctx = canvas.getContext('2d');
+
+let mode = 'add';
+let selectedColor = 'blue';
+let stars = [];
+let lines = [];
+let bgStars = [];
+let lineSelection = [];
+let dragStar = null;
+let dragOffX = 0, dragOffY = 0;
+let selectedStar = null;
+
+const COLORS = {
+  blue:   { core: '#e8f4ff', glow: '#80b8ff', outer: '#4080ff' },
+  white:  { core: '#ffffff', glow: '#fff8cc', outer: '#ffd080' },
+  orange: { core: '#fff0c0', glow: '#ffaa44', outer: '#ff6622' },
+  red:    { core: '#ffcccc', glow: '#ff6666', outer: '#cc1111' },
+};
+
+function resizeCanvas() {
+  const wrap = document.getElementById('canvas-wrap');
+  const w = Math.min(wrap.clientWidth - 8, 900);
+  const h = Math.min(wrap.clientHeight - 8, 620);
+  canvas.width = w;
+  canvas.height = h;
+  regenerateBg();
+}
+
+function regenerateBg() {
+  const n = parseInt(document.getElementById('bg-stars').value);
+  bgStars = [];
+  for(let i=0;i<n;i++){
+    bgStars.push({
+      x: Math.random()*canvas.width,
+      y: Math.random()*canvas.height,
+      r: Math.random()*1.2+0.2,
+      a: Math.random()*0.7+0.3
+    });
+  }
+  render();
+}
+
+function render() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // Background
+  const bg = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, canvas.width/2, canvas.height/2, Math.max(canvas.width,canvas.height)*0.8);
+  bg.addColorStop(0,'#080818');
+  bg.addColorStop(1,'#02020a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // BG stars
+  bgStars.forEach(s=>{
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,'+s.a+')';
+    ctx.fill();
+  });
+
+  // Lines
+  const lineColor = document.getElementById('line-color').value;
+  lines.forEach(l=>{
+    const a = stars.find(s=>s.id===l.a);
+    const b = stars.find(s=>s.id===l.b);
+    if(!a||!b) return;
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y);
+    ctx.lineTo(b.x,b.y);
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6,4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // Stars
+  stars.forEach(s=>{
+    const col = COLORS[s.color];
+    const r = s.size;
+    // Glow
+    const g = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,r*4);
+    g.addColorStop(0, col.glow+'88');
+    g.addColorStop(1,'transparent');
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,r*4,0,Math.PI*2);
+    ctx.fill();
+
+    // Core
+    const c = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,r);
+    c.addColorStop(0,'white');
+    c.addColorStop(0.3, col.core);
+    c.addColorStop(1, col.outer);
+    ctx.fillStyle=c;
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,r,0,Math.PI*2);
+    ctx.fill();
+
+    // Cross sparkle
+    ctx.strokeStyle='rgba(255,255,255,0.6)';
+    ctx.lineWidth=0.8;
+    ctx.beginPath();
+    ctx.moveTo(s.x-r*2.5,s.y); ctx.lineTo(s.x+r*2.5,s.y);
+    ctx.moveTo(s.x,s.y-r*2.5); ctx.lineTo(s.x,s.y+r*2.5);
+    ctx.stroke();
+
+    // Highlight ring for selected/line-selection
+    if(selectedStar && selectedStar.id === s.id && mode==='move'){
+      ctx.strokeStyle='#facc15';
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.arc(s.x,s.y,r+4,0,Math.PI*2);
+      ctx.stroke();
+    }
+    if(lineSelection.includes(s.id)){
+      ctx.strokeStyle='#60a5fa';
+      ctx.lineWidth=2;
+      ctx.setLineDash([3,3]);
+      ctx.beginPath();
+      ctx.arc(s.x,s.y,r+5,0,Math.PI*2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  });
+
+  // Constellation name overlay
+  const name = document.getElementById('const-name').value.trim();
+  if(name){
+    ctx.font='bold 18px sans-serif';
+    ctx.fillStyle='rgba(200,220,255,0.6)';
+    ctx.textAlign='left';
+    ctx.fillText(name, 12, 28);
+  }
+
+  updateStats();
+}
+
+function starAt(x,y,threshold=14){
+  let best=null, bestD=Infinity;
+  stars.forEach(s=>{
+    const d=Math.hypot(s.x-x,s.y-y);
+    if(d<threshold+s.size && d<bestD){ bestD=d; best=s; }
+  });
+  return best;
+}
+
+canvas.addEventListener('mousedown', e=>{
+  const {x,y} = getPos(e);
+  if(mode==='add'){
+    addStar(x,y);
+  } else if(mode==='move'){
+    const s=starAt(x,y);
+    if(s){ dragStar=s; dragOffX=x-s.x; dragOffY=y-s.y; selectedStar=s; showSelInfo(s); }
+    else { selectedStar=null; hideSelInfo(); }
+    render();
+  } else if(mode==='delete'){
+    const s=starAt(x,y);
+    if(s){ deleteStar(s); }
+  } else if(mode==='line'){
+    const s=starAt(x,y);
+    if(s){
+      if(!lineSelection.includes(s.id)){
+        if(lineSelection.length<2) lineSelection.push(s.id);
+      } else {
+        lineSelection=lineSelection.filter(id=>id!==s.id);
+      }
+      updateLineHint();
+      render();
+    }
+  }
+});
+
+canvas.addEventListener('mousemove', e=>{
+  if(mode==='move' && dragStar){
+    const {x,y}=getPos(e);
+    dragStar.x = Math.max(0,Math.min(canvas.width, x-dragOffX));
+    dragStar.y = Math.max(0,Math.min(canvas.height, y-dragOffY));
+    render();
+  }
+});
+
+canvas.addEventListener('mouseup', ()=>{ dragStar=null; });
+canvas.addEventListener('mouseleave', ()=>{ dragStar=null; });
+
+// Touch support
+canvas.addEventListener('touchstart', e=>{ e.preventDefault(); const t=e.touches[0]; simulateMouse('mousedown',t); },{passive:false});
+canvas.addEventListener('touchmove', e=>{ e.preventDefault(); const t=e.touches[0]; simulateMouse('mousemove',t); },{passive:false});
+canvas.addEventListener('touchend', e=>{ e.preventDefault(); simulateMouse('mouseup',e.changedTouches[0]); },{passive:false});
+
+function simulateMouse(type, touch){
+  canvas.dispatchEvent(Object.assign(new MouseEvent(type), { clientX: touch.clientX, clientY: touch.clientY }));
+}
+
+function getPos(e){
+  const rect=canvas.getBoundingClientRect();
+  return { x: e.clientX-rect.left, y: e.clientY-rect.top };
+}
+
+let starIdCounter=0;
+function addStar(x,y){
+  const size=parseInt(document.getElementById('star-size').value);
+  stars.push({id:++starIdCounter, x, y, size, color:selectedColor});
+  render();
+}
+
+function deleteStar(s){
+  stars=stars.filter(st=>st.id!==s.id);
+  lines=lines.filter(l=>l.a!==s.id&&l.b!==s.id);
+  lineSelection=lineSelection.filter(id=>id!==s.id);
+  if(selectedStar&&selectedStar.id===s.id){ selectedStar=null; hideSelInfo(); }
+  updateLineHint();
+  render();
+}
+
+function deleteSelected(){
+  if(selectedStar) deleteStar(selectedStar);
+}
+
+function drawSelectedLine(){
+  if(lineSelection.length!==2) return;
+  const [a,b]=lineSelection;
+  // Avoid duplicate
+  if(!lines.find(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a))){
+    lines.push({a,b});
+  }
+  lineSelection=[];
+  updateLineHint();
+  render();
+}
+
+function clearLineSelection(){
+  lineSelection=[];
+  updateLineHint();
+  render();
+}
+
+function updateLineHint(){
+  const n=lineSelection.length;
+  document.getElementById('line-sel-count').textContent=n+'/2 選択中';
+  document.getElementById('btn-draw-line').disabled=(n!==2);
+}
+
+function setMode(m){
+  mode=m;
+  ['add','move','line','del'].forEach(id=>{
+    const btn=document.getElementById('btn-'+id);
+    if(btn){
+      btn.classList.toggle('active', id===m);
+      btn.classList.toggle('bg-indigo-700', id===m);
+      btn.classList.toggle('border-indigo-500', id===m);
+      btn.classList.toggle('bg-slate-800', id!==m);
+      btn.classList.toggle('border-slate-600', id!==m);
+    }
+  });
+  document.getElementById('line-hint').classList.toggle('hidden', m!=='line');
+  document.getElementById('selected-star-info').classList.add('hidden');
+  if(m!=='line') clearLineSelection();
+  if(m!=='move') { selectedStar=null; }
+  canvas.style.cursor = m==='move' ? 'grab' : m==='delete' ? 'not-allowed' : 'crosshair';
+  render();
+}
+
+function setColor(c){
+  selectedColor=c;
+  ['blue','white','orange','red'].forEach(id=>{
+    document.getElementById('swatch-'+id).classList.toggle('active',id===c);
+  });
+}
+
+function showSelInfo(s){
+  const info=document.getElementById('selected-star-info');
+  info.classList.remove('hidden');
+  const colorName={blue:'青白',white:'黄白',orange:'オレンジ',red:'赤'}[s.color];
+  document.getElementById('sel-info-text').textContent='色: '+colorName+'  明るさ: '+s.size;
+}
+function hideSelInfo(){ document.getElementById('selected-star-info').classList.add('hidden'); }
+
+function updateStats(){
+  document.getElementById('star-count').textContent=stars.length;
+  document.getElementById('line-count').textContent=lines.length;
+}
+
+function clearAll(){
+  if(stars.length===0&&lines.length===0) return;
+  if(!confirm('全ての星と線を消去しますか？')) return;
+  stars=[]; lines=[]; lineSelection=[]; selectedStar=null;
+  hideSelInfo(); updateLineHint(); render();
+}
+
+function saveAsPng(){
+  // Draw to export canvas with name and myth
+  const exportCanvas=document.createElement('canvas');
+  exportCanvas.width=canvas.width;
+  exportCanvas.height=canvas.height;
+  const ec=exportCanvas.getContext('2d');
+  ec.drawImage(canvas,0,0);
+
+  // Add myth text
+  const myth=document.getElementById('const-myth').value.trim();
+  if(myth){
+    const lines2=myth.split('\n');
+    ec.font='12px sans-serif';
+    ec.fillStyle='rgba(180,200,255,0.5)';
+    const lineH=16;
+    const startY=canvas.height-10-lines2.length*lineH;
+    lines2.forEach((l,i)=>ec.fillText(l, 12, startY+i*lineH));
+  }
+
+  const link=document.createElement('a');
+  const name=document.getElementById('const-name').value.trim() || '星座';
+  link.download=name+'.png';
+  link.href=exportCanvas.toDataURL('image/png');
+  link.click();
+}
+
+document.getElementById('star-size').addEventListener('input', function(){
+  document.getElementById('size-label').textContent=this.value;
+});
+
+document.getElementById('const-name').addEventListener('input', render);
+
+window.addEventListener('resize', ()=>{ resizeCanvas(); });
+
+resizeCanvas();
+</script>
+</body>
+</html>
